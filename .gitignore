@@ -1,3 +1,6 @@
-node_modules/
-tested-30-resume-documents/
-
+.vercel
+.env*
+!.env.example
+node_modules
+.next
+**/.next

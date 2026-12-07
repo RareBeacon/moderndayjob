@@ -1,0 +1,77 @@
+name: Deploy
+
+# Production deployments are driven from GitHub Actions so that every release is
+# traceable to a commit and always lands on the Jobiest Vercel project, even
+# though the Vercel team and the GitHub owner are different accounts.
+#
+# Triggers:
+#   - push to main  -> production deployment
+#   - manual run    -> re-deploy the current main (emergency recovery)
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy to Vercel (production)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      url: ${{ steps.deploy.outputs.url }}
+    env:
+      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install Vercel CLI
+        run: npm install -g vercel@latest
+
+      - name: Link project
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          vercel link --yes \
+            --token="$VERCEL_TOKEN" \
+            --scope="$VERCEL_ORG_ID" \
+            --project="$VERCEL_PROJECT_ID"
+        working-directory: ai-career-agent-coding-agent/ai-career-agent-coding-agent
+
+      - name: Deploy to production
+        id: deploy
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          set -euo pipefail
+          URL=$(vercel deploy --prod --yes --token="$VERCEL_TOKEN" --scope="$VERCEL_ORG_ID")
+          echo "Deployment URL: $URL"
+          echo "url=$URL" >> "$GITHUB_OUTPUT"
+        working-directory: ai-career-agent-coding-agent/ai-career-agent-coding-agent
+
+      - name: Wait for jobiest.com to serve this commit
+        env:
+          SHA: ${{ github.sha }}
+        run: |
+          set -uo pipefail
+          for i in $(seq 1 40); do
+            LIVE=$(curl -s --max-time 10 https://jobiest.com/api/health | jq -r '.commit // empty' || true)
+            if [ "$LIVE" = "$SHA" ]; then
+              echo "Commit $SHA is live on jobiest.com."
+              exit 0
+            fi
+            echo "Waiting for $SHA (currently live: ${LIVE:-unknown})."
+            sleep 15
+          done
+          echo "Timed out waiting for the deploy of $SHA. Check the Vercel deployment above."
+          exit 1
