@@ -46,7 +46,6 @@ jobs:
             --token="$VERCEL_TOKEN" \
             --scope="$VERCEL_ORG_ID" \
             --project="$VERCEL_PROJECT_ID"
-        working-directory: ai-career-agent-coding-agent/ai-career-agent-coding-agent
 
       - name: Deploy to production
         id: deploy
@@ -57,7 +56,6 @@ jobs:
           URL=$(vercel deploy --prod --yes --token="$VERCEL_TOKEN" --scope="$VERCEL_ORG_ID")
           echo "Deployment URL: $URL"
           echo "url=$URL" >> "$GITHUB_OUTPUT"
-        working-directory: ai-career-agent-coding-agent/ai-career-agent-coding-agent
 
       - name: Wait for jobiest.com to serve this commit
         env:
