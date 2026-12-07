@@ -23,7 +23,17 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'RATE_LIMITED', message: 'Too many messages. Please wait a moment.' }, { status: 429 });
     }
 
-    const body = (await request.json()) as { message?: string; conversationId?: string; history?: ChatTurn[]; route?: string };
+    // Malformed JSON is a client error, not a server failure (previously the
+    // SyntaxError surfaced as a 500 from the outer catch).
+    let body: { message?: string; conversationId?: string; history?: ChatTurn[]; route?: string };
+    try {
+      body = (await request.json()) as typeof body;
+    } catch {
+      return NextResponse.json({ error: 'INVALID_JSON', message: 'The message payload was not valid JSON.' }, { status: 400 });
+    }
+    if (!body || typeof body !== 'object') {
+      return NextResponse.json({ error: 'INVALID_JSON', message: 'The message payload was not valid JSON.' }, { status: 400 });
+    }
     const message = String(body.message ?? '').slice(0, 3000).trim();
     const history = Array.isArray(body.history) ? body.history.slice(-8) : [];
     if (!message) return NextResponse.json({ error: 'MESSAGE_REQUIRED' }, { status: 400 });
