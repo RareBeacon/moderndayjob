@@ -210,6 +210,62 @@ function getSharedSemaphore(key: string, limit: number): ProviderSemaphore {
 }
 
 /**
+ * Per-provider circuit breaker for SELF-HOSTED providers (`ollama`,
+ * `ollama-fallback`).
+ *
+ * A self-hosted host that is down in the "connects but never answers" mode
+ * (the Oracle VM's current state) used to be attempted on every single request
+ * before the cloud fallbacks, burning the full provider timeout each time.
+ * After two consecutive connection/timeout failures the provider is skipped
+ * for a cooldown window, so a dead tier costs one probe per window instead of
+ * one timeout per request. Timeouts and network errors count as failures;
+ * HTTP errors (4xx/5xx from a reachable host) do NOT trip the breaker.
+ */
+const SELF_HOSTED_PROVIDERS = new Set(['ollama', 'ollama-fallback']);
+const BREAKER_FAILURE_THRESHOLD = 2;
+const BREAKER_COOLDOWN_MS = 5 * 60_000;
+
+interface BreakerState {
+  failures: number;
+  openUntil: number;
+}
+
+const breakerState = new Map<string, BreakerState>();
+
+function breakerKey(p: AIProvider): string {
+  return `${p.name}:${p.model ?? ''}`;
+}
+
+/** True when the provider should be skipped right now. */
+export function isProviderCoolingDown(name: string, model: string | undefined): boolean {
+  if (!SELF_HOSTED_PROVIDERS.has(name)) return false;
+  const st = breakerState.get(`${name}:${model ?? ''}`);
+  return Boolean(st && st.openUntil > Date.now());
+}
+
+function recordProviderFailure(p: AIProvider): void {
+  if (!SELF_HOSTED_PROVIDERS.has(p.name)) return;
+  const key = breakerKey(p);
+  const st = breakerState.get(key) ?? { failures: 0, openUntil: 0 };
+  st.failures += 1;
+  if (st.failures >= BREAKER_FAILURE_THRESHOLD) {
+    st.openUntil = Date.now() + BREAKER_COOLDOWN_MS;
+    st.failures = 0;
+  }
+  breakerState.set(key, st);
+}
+
+function recordProviderSuccess(p: AIProvider): void {
+  if (!SELF_HOSTED_PROVIDERS.has(p.name)) return;
+  breakerState.delete(breakerKey(p));
+}
+
+/** Test helper: clear breaker state between cases. */
+export function __resetProviderBreaker(): void {
+  breakerState.clear();
+}
+
+/**
  * Concurrency-bounded provider wrapper (2026-09-20 capacity work). At most
  * `limit` provider calls run at once per server instance; the rest queue in
  * FIFO order. This keeps a burst of users from overloading the self-hosted
@@ -245,9 +301,22 @@ export class BoundedProvider implements AIProvider {
     messages: AIMessage[],
     opts?: { temperature?: number; responseFormat?: 'json' | 'text'; maxTokens?: number },
   ): Promise<ChatResponse> {
+    if (isProviderCoolingDown(this.name, this.model)) {
+      throw new Error('PROVIDER_COOLING_DOWN');
+    }
     await this.sem.acquire(this.waitTimeoutMs);
     try {
-      return await this.inner.chat(messages, opts);
+      const out = await this.inner.chat(messages, opts);
+      recordProviderSuccess(this.inner);
+      return out;
+    } catch (err) {
+      // Only connection-level failures trip the breaker; an HTTP error from a
+      // reachable host means the provider answered, so it stays eligible.
+      const msg = err instanceof Error ? err.message : '';
+      if (!/^AI_PROVIDER_\d{3}$/.test(msg) && !/^OLLAMA_\d{3}$/.test(msg)) {
+        recordProviderFailure(this.inner);
+      }
+      throw err;
     } finally {
       this.sem.release();
     }

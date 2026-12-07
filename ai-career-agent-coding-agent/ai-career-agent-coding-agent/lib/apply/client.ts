@@ -17,6 +17,18 @@ export interface BrowserSubmitRequest {
 type RetrySignal = { retry: true; status?: number; error?: string };
 
 /**
+ * Liveness probe budget per worker.
+ *
+ * The standby Render service runs on the free plan, which sleeps after ~15
+ * minutes of inactivity and then needs 30-60s to boot. A 2.5s probe therefore
+ * reported a COLD-BUT-HEALTHY standby as unhealthy on every submission and
+ * ranked it LAST, so traffic always tried the primary first. 20s is enough to
+ * see a warm worker immediately and to let a resuming one answer without
+ * stalling the request.
+ */
+const HEALTH_PROBE_TIMEOUT_MS = 20_000;
+
+/**
  * Worker endpoints, primary first. Reads the comma-separated
  * BROWSER_WORKER_URLS list when present (failover mode), else the legacy
  * single BROWSER_WORKER_URL.
@@ -33,7 +45,7 @@ function workerUrls(): string[] {
 /** Cheap /healthz probe: is this worker awake and ready right now? */
 async function isHealthy(base: string): Promise<boolean> {
   try {
-    const res = await fetch(`${base}/healthz`, { signal: AbortSignal.timeout(2_500) });
+    const res = await fetch(`${base}/healthz`, { signal: AbortSignal.timeout(HEALTH_PROBE_TIMEOUT_MS) });
     return res.ok;
   } catch {
     return false;
@@ -141,10 +153,21 @@ export async function submitViaBrowser(req: BrowserSubmitRequest): Promise<Apply
   // Failover mode: prefer a healthy worker (primary first), fall through on
   // network-level or pre-submit browser-launch failures. All workers down ⇒
   // safe STOP, never a retry storm. A TIMEOUT never fails over (B-186).
-  const health = await Promise.all(urls.map(async (u) => ({ u, ok: await isHealthy(u) })));
+  const health = await Promise.all(
+    urls.map(async (u, index) => {
+      const startedAt = Date.now();
+      const ok = await isHealthy(u);
+      return { u, ok, index, latencyMs: Date.now() - startedAt };
+    }),
+  );
+  // Healthy workers first, fastest responder first; unhealthy ones keep their
+  // configured order at the back as a last resort.
   const ordered = [
-    ...health.filter((h) => h.ok).map((h) => h.u),
-    ...health.filter((h) => !h.ok).map((h) => h.u),
+    ...health
+      .filter((h) => h.ok)
+      .sort((a, b) => a.latencyMs - b.latencyMs)
+      .map((h) => h.u),
+    ...health.filter((h) => !h.ok).sort((a, b) => a.index - b.index).map((h) => h.u),
   ];
   let lastRetry: RetrySignal | null = null;
   for (const base of ordered) {

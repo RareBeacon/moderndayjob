@@ -19,13 +19,29 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'RATE_LIMITED', message: 'Too many tickets. Please wait before submitting another.' }, { status: 429 });
     }
 
-    const body = (await request.json()) as {
+    // Malformed JSON is a client error, not a server failure: without this
+    // the SyntaxError fell into the generic catch and returned 500.
+    let body: {
       email?: string;
       category?: string;
       subject?: string;
       message?: string;
       conversationId?: string;
     };
+    try {
+      body = (await request.json()) as typeof body;
+    } catch {
+      return NextResponse.json(
+        { error: 'INVALID_JSON', message: 'The ticket payload was not valid JSON.' },
+        { status: 400 },
+      );
+    }
+    if (!body || typeof body !== 'object') {
+      return NextResponse.json(
+        { error: 'INVALID_JSON', message: 'The ticket payload was not valid JSON.' },
+        { status: 400 },
+      );
+    }
     const email = String(body.email ?? '').slice(0, 200).trim();
     const category = CATEGORIES.includes(String(body.category ?? '')) ? String(body.category) : 'Other';
     const subject = String(body.subject ?? '').slice(0, 200).trim();

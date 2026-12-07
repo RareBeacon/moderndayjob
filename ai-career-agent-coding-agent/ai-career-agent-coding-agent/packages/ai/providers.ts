@@ -8,6 +8,18 @@ import type {
 } from './types';
 
 /**
+ * Uppercase bound on a single self-hosted (Ollama) chat call.
+ *
+ * The Ollama transport previously had NO timeout. When the self-hosted host is
+ * unreachable (DNS resolves, TCP connects, but the TLS/HTTP layer never
+ * answers) every failover attempt would hang until the platform request budget
+ * was exhausted, so the request died before reaching the Cloudflare/OpenRouter
+ * fallbacks that would actually have served it. CPU-only inference is slow, so
+ * this is deliberately generous (10 minutes) while still bounded.
+ */
+export const OLLAMA_CHAT_TIMEOUT_MS = 10 * 60_000;
+
+/**
  * Default transport: POSTs to an OpenAI-compatible /chat/completions endpoint
  * using the global fetch. The key is passed in already decrypted; this module
  * imports no env/crypto so it stays pure and unit-testable.
@@ -32,6 +44,10 @@ export const httpChat: ChatFn = async (req) => {
       'Content-Type': 'application/json',
     },
     body: JSON.stringify(body),
+    // Bounded so a hung provider fails over instead of stalling the whole
+    // request. Hosted OpenAI-compatible providers answer in seconds; the
+    // ceiling only exists to stop an unresponsive socket holding a slot.
+    signal: AbortSignal.timeout(OLLAMA_CHAT_TIMEOUT_MS),
   });
   if (!res.ok) throw new Error(`AI_PROVIDER_${res.status}`);
 
@@ -116,6 +132,9 @@ export const ollamaChat: ChatFn = async (req) => {
       'Content-Type': 'application/json',
     },
     body: JSON.stringify(body),
+    // Previously unbounded: an unreachable self-hosted host stalled this
+    // provider until the request budget died, instead of failing over.
+    signal: AbortSignal.timeout(OLLAMA_CHAT_TIMEOUT_MS),
   });
   if (!res.ok) throw new Error(`OLLAMA_${res.status}`);
 
