@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { redirect } from "next/navigation";
 import { websiteJsonLd, organizationJsonLd } from "@/lib/seo";
 import { marketingMetadata } from "@/components/marketing/metadata";
 import "./jobiest-exact.css";
@@ -11,23 +10,25 @@ export const metadata: Metadata = marketingMetadata({
   path: "/",
 });
 
-export default async function Page({
-  searchParams,
-}: {
-  searchParams?: Promise<Record<string, string | string[] | undefined>>;
-}) {
-  const sp = searchParams ? await searchParams : undefined;
-  const code = typeof sp?.code === "string" ? sp.code : undefined;
-  const oauthErr = typeof sp?.error === "string" ? sp.error : undefined;
-  const oauthErrCode = typeof sp?.error_code === "string" ? sp.error_code : undefined;
-  if (code || oauthErr || oauthErrCode) {
-    const qs = new URLSearchParams();
-    for (const [k, v] of Object.entries(sp ?? {})) {
-      if (typeof v === "string") qs.set(k, v);
-    }
-    redirect(`/auth/callback?${qs.toString()}`);
-  }
+/**
+ * Rendering contract (performance fix 2026-12-13):
+ *
+ * This page MUST stay static. Awaiting `searchParams` here forced Next.js to
+ * render the homepage dynamically on every request, so Vercel could never
+ * cache it (cache-control: private, no-store, x-vercel-cache: MISS) and every
+ * visitor paid full server render cost.
+ *
+ * The OAuth return handling (`?code=`, `?error=`, `?error_code=`) is already
+ * implemented client-side in HomeClient's mount effect, which inspects
+ * window.location.search and forwards to /auth/callback. That is the correct
+ * layer for it: the homepage is deliberately excluded from middleware (see
+ * tests/middleware-routing.test.ts and the middleware matcher), so the
+ * redirect has to happen in the browser anyway.
+ */
+export const dynamic = 'force-static';
+export const revalidate = 300;
 
+export default function Page() {
   return (
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(websiteJsonLd()) }} />
