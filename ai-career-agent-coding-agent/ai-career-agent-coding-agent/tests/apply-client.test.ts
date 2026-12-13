@@ -109,6 +109,29 @@ describe('submitViaBrowser failover (BROWSER_WORKER_URLS)', () => {
     expect(submitCalls).toEqual(['https://primary.example.com/submit']);
   });
 
+  it('keeps configured order when both workers are healthy but the standby probes faster', async () => {
+    // Regression: workers used to be ranked by /healthz latency, so a standby
+    // that happened to answer a millisecond sooner received live submissions.
+    // Both are healthy here, so the primary must still be used. The standby
+    // answers instantly; the primary is deliberately delayed.
+    process.env.BROWSER_WORKER_URLS = 'https://primary.example.com, https://backup.example.com';
+    process.env.BROWSER_WORKER_SECRET = 's3cret';
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url === 'https://primary.example.com/healthz') {
+        await new Promise((r) => setTimeout(r, 40));
+        return { ok: true } as Response;
+      }
+      if (url === 'https://backup.example.com/healthz') return { ok: true } as Response;
+      return { ok: true, json: async () => ({ outcome: 'SUBMITTED' }) } as Response;
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const r = await submitViaBrowser(req);
+    expect(r.outcome).toBe('SUBMITTED');
+    const submitCalls = fetchMock.mock.calls.map((c) => c[0]).filter((u) => u.endsWith('/submit'));
+    expect(submitCalls).toEqual(['https://primary.example.com/submit']);
+  });
+
   it('skips an unhealthy primary and submits to the healthy standby', async () => {
     process.env.BROWSER_WORKER_URLS = 'https://primary.example.com, https://backup.example.com';
     process.env.BROWSER_WORKER_SECRET = 's3cret';

@@ -154,18 +154,23 @@ export async function submitViaBrowser(req: BrowserSubmitRequest): Promise<Apply
   // network-level or pre-submit browser-launch failures. All workers down ⇒
   // safe STOP, never a retry storm. A TIMEOUT never fails over (B-186).
   const health = await Promise.all(
-    urls.map(async (u, index) => {
-      const startedAt = Date.now();
-      const ok = await isHealthy(u);
-      return { u, ok, index, latencyMs: Date.now() - startedAt };
-    }),
+    urls.map(async (u, index) => ({ u, ok: await isHealthy(u), index })),
   );
-  // Healthy workers first, fastest responder first; unhealthy ones keep their
+  // Healthy workers first, in CONFIGURED order; unhealthy ones keep their
   // configured order at the back as a last resort.
+  //
+  // Deliberately NOT ordered by probe latency: two health probes run
+  // concurrently, so their measured durations differ by scheduling noise rather
+  // than by real capacity. Ranking on that noise could silently promote a
+  // standby above the primary on an ordinary submission, which inverts the
+  // operator's intent and makes failover order non-deterministic. The health
+  // probe only answers "is this worker awake?"; the configured order says
+  // which one we actually want to use. (Found via tests/apply-client.test.ts
+  // "submits to the primary when it is healthy".)
   const ordered = [
     ...health
       .filter((h) => h.ok)
-      .sort((a, b) => a.latencyMs - b.latencyMs)
+      .sort((a, b) => a.index - b.index)
       .map((h) => h.u),
     ...health.filter((h) => !h.ok).sort((a, b) => a.index - b.index).map((h) => h.u),
   ];
