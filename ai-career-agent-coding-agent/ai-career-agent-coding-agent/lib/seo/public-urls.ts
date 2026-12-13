@@ -18,6 +18,8 @@ export const CORE_SEO_PATHS = [
   '/refund',
   '/dpa',
   '/msa',
+  '/cookies',
+  '/security',
 ] as const;
 
 export const FREE_TOOL_SEO_PATHS = [

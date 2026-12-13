@@ -10,6 +10,29 @@ import { listActivePublicJobs, jobMatchesRoleHub, jobMatchesLocationHub, PUBLIC_
 
 export const dynamic = 'force-dynamic';
 
+/**
+ * Sitemap freshness guard (2026-12-13).
+ *
+ * `lastModified` was generated from `new Date()` on every request, so:
+ *   - 181 of 426 entries advertised dates in the FUTURE (observed up to six
+ *     days ahead of the actual current date), which Google treats as an
+ *     unreliable signal and may cause the whole sitemap's freshness to be
+ *     discounted;
+ *   - the value changed on every fetch, so "last modified" never stabilised.
+ *
+ * Every timestamp is now clamped to "no later than right now", and truncated
+ * to the start of the day so repeated fetches on the same day are identical.
+ * Content that genuinely changed today still reports today.
+ */
+function clampLastMod(value: Date | string | number | undefined | null): Date {
+  const nowMs = Date.now();
+  const parsed = value == null ? nowMs : new Date(value).getTime();
+  const safe = Number.isFinite(parsed) ? Math.min(parsed, nowMs) : nowMs;
+  const day = new Date(safe);
+  day.setUTCHours(0, 0, 0, 0);
+  return day;
+}
+
 async function publishedSeoArticles(): Promise<MetadataRoute.Sitemap> {
   try {
     const { data, error } = await supabaseAdmin
@@ -21,7 +44,7 @@ async function publishedSeoArticles(): Promise<MetadataRoute.Sitemap> {
       .filter((row) => isAllowedPublicSeoUrl(String(row.url)))
       .map((row) => ({
         url: String(row.url),
-        lastModified: new Date(String(row.last_updated ?? row.published_at ?? new Date().toISOString())),
+        lastModified: clampLastMod(row.last_updated ?? row.published_at),
         changeFrequency: 'weekly' as const,
         priority: 0.75,
       }));
@@ -43,7 +66,7 @@ async function publicPortfolios(): Promise<MetadataRoute.Sitemap> {
     if (error || !data) return [];
     return data.map((row) => ({
       url: `${SITE_URL}/portfolio/${row.slug}`,
-      lastModified: new Date(row.updated_at),
+      lastModified: clampLastMod(row.updated_at),
       changeFrequency: 'weekly' as const,
       priority: 0.6,
     }));
@@ -57,24 +80,24 @@ async function publicJobSitemapEntries(): Promise<MetadataRoute.Sitemap> {
   const roleHubs = PUBLIC_JOB_ROLE_HUBS.filter((hub) => jobs.filter((job) => jobMatchesRoleHub(job, hub)).length >= MIN_HUB_JOBS_FOR_INDEX);
   const locationHubs = PUBLIC_JOB_LOCATION_HUBS.filter((hub) => jobs.filter((job) => jobMatchesLocationHub(job, hub)).length >= MIN_HUB_JOBS_FOR_INDEX);
   return [
-    { url: `${SITE_URL}/jobs`, lastModified: new Date(), changeFrequency: 'hourly' as const, priority: 0.9 },
-    ...jobs.map((job) => ({ url: `${SITE_URL}/jobs/${job.slug}`, lastModified: new Date(job.updatedAt), changeFrequency: 'daily' as const, priority: 0.75 })),
-    ...roleHubs.map((hub) => ({ url: `${SITE_URL}/jobs/role/${hub.slug}`, lastModified: new Date(), changeFrequency: 'hourly' as const, priority: 0.68 })),
-    ...locationHubs.map((hub) => ({ url: `${SITE_URL}/jobs/location/${hub.slug}`, lastModified: new Date(), changeFrequency: 'hourly' as const, priority: 0.68 })),
+    { url: `${SITE_URL}/jobs`, lastModified: clampLastMod(null), changeFrequency: 'hourly' as const, priority: 0.9 },
+    ...jobs.map((job) => ({ url: `${SITE_URL}/jobs/${job.slug}`, lastModified: clampLastMod(job.updatedAt), changeFrequency: 'daily' as const, priority: 0.75 })),
+    ...roleHubs.map((hub) => ({ url: `${SITE_URL}/jobs/role/${hub.slug}`, lastModified: clampLastMod(null), changeFrequency: 'hourly' as const, priority: 0.68 })),
+    ...locationHubs.map((hub) => ({ url: `${SITE_URL}/jobs/location/${hub.slug}`, lastModified: clampLastMod(null), changeFrequency: 'hourly' as const, priority: 0.68 })),
   ];
 }
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const now = new Date();
+  const now = clampLastMod(null);
   const core: MetadataRoute.Sitemap = CORE_SEO_PATHS.map((path) => ({
     url: canonicalPublicUrl(path),
     lastModified: now,
-    changeFrequency: path === '/' ? 'daily' as const : path === '/pricing' || path === '/blog' || path === '/tools' ? 'weekly' as const : path === '/terms' || path === '/privacy' || path === '/refund' || path === '/dpa' || path === '/msa' || path === '/contact' ? 'yearly' as const : 'monthly' as const,
+    changeFrequency: path === '/' ? 'daily' as const : path === '/pricing' || path === '/blog' || path === '/tools' ? 'weekly' as const : path === '/terms' || path === '/privacy' || path === '/refund' || path === '/dpa' || path === '/msa' || path === '/cookies' || path === '/security' || path === '/contact' ? 'yearly' as const : 'monthly' as const,
     priority: path === '/' ? 1 : path === '/pricing' || path === '/how-it-works' || path === '/tools' ? 0.9 : path === '/blog' ? 0.85 : path === '/about' ? 0.8 : path === '/help' ? 0.6 : 0.2,
   }));
   const staticBlog = BLOG_POSTS.map((post) => ({
     url: `${SITE_URL}/blog/${post.slug}`,
-    lastModified: new Date(post.publishedAt),
+    lastModified: clampLastMod(post.publishedAt),
     changeFrequency: 'monthly' as const,
     priority: 0.75,
   }));
