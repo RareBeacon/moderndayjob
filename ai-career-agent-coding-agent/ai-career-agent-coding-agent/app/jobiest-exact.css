@@ -92,6 +92,27 @@
     margin-block: -12px;
   }
   .menu-toggle { min-width: 44px; min-height: 44px; display: grid; place-items: center; }
+
+  /* Footer link columns and social icons were the worst offenders: 14.4px tall
+     links and 11x25px glyphs. The footer is one of the most-tapped regions on a
+     phone, so this is the highest-value fix in this block. */
+  .footer-links div { gap: 0; }
+  .footer-links a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding-block: 2px;
+  }
+  .socials { gap: 4px; }
+  .socials a {
+    display: inline-grid;
+    place-items: center;
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  /* Hero control rendered at 42.7px, just under the 44px floor. */
+  .approval-action { min-height: 46px; }
 }
 
 /* Give phones the small image variants. The image-set() above ships the width
