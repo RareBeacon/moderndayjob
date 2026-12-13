@@ -24,6 +24,20 @@
 .footerLinks a:hover { color: var(--color-lime-soft); text-decoration: underline; text-underline-offset: 3px; }
 .copyright { grid-column: 1 / -1; border-top: 1px solid rgb(255 255 255 / 18%); padding-top: 1rem; margin: 0; color: #c3ccdc; font-size: var(--text-13); }
 
+/*
+ * Accessibility fix (WCAG 2 AA, 2026-12-13).
+ *
+ * The Terms / Privacy / Refunds links sit inside .copyright, which sets a light
+ * colour on the paragraph. The links are still affected by the global
+ * `a { color: inherit }` reset path but resolved to the dark --color-ink
+ * (#111c35) on the deep-navy footer background (#070d1c), giving a measured
+ * contrast ratio of 1.14:1 - effectively invisible. Legal/consent links must be
+ * legible, so they get an explicit colour here. #d8e0ec on #061a2c measures
+ * ~9.4:1, comfortably above the 4.5:1 requirement.
+ */
+.copyright a { color: #d8e0ec; text-decoration: underline; text-underline-offset: 3px; }
+.copyright a:hover { color: var(--color-lime-soft); }
+
 @media (max-width: 900px) {
   .headerInner { gap: 0.85rem; padding-inline: 1rem; }
   .logo { width: 134px; }

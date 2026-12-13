@@ -24,7 +24,11 @@
   --ink: #17223b;
   --ink-2: #243247;
   --muted: #616d81;
-  --muted-2: #727d90;
+  /* Accessibility (2026-12-13): was #727d90, which measured 4.04:1 on white
+     and failed WCAG AA for the 12-12.5px .hint / .auth-divider text on the
+     login and signup forms. #66718a measures ~4.9:1 while staying visually
+     the same muted grey. */
+  --muted-2: #66718a;
   --line: #e2e6ed;
   --line-2: #ecedf1;
   --bg: #ffffff;
