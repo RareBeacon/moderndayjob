@@ -110,6 +110,8 @@ export function MarketingShell({
               <Link href="/templates">Templates</Link>
               <Link href="/dpa">Data Processing Addendum</Link>
               <Link href="/msa">Master Services Agreement</Link>
+              <Link href="/security">Security</Link>
+              <Link href="/cookies">Cookies</Link>
             </div>
           </div>
         </div>
