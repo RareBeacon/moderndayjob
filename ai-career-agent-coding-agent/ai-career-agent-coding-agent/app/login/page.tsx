@@ -1,4 +1,5 @@
 'use client';
+import { safeInternalPath } from '@/lib/auth/safe-redirect';
 import { useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { Suspense } from 'react';
@@ -46,7 +47,14 @@ function LoginInner() {
     e.preventDefault();
     setBusy(true);
     setError('');
-    let { error } = await supabaseBrowser().auth.signInWithPassword({ email, password });
+    let error;
+    try {
+      ({ error } = await supabaseBrowser().auth.signInWithPassword({ email, password }));
+    } catch {
+      setBusy(false);
+      setError('Could not connect to sign in. Please try again.');
+      return;
+    }
 
     // Unverified accounts: send the owner to the verification page (the code
     // was emailed at signup; a new one can be requested there). The password
@@ -65,12 +73,16 @@ function LoginInner() {
     }
     // Create app session (30m idle / 7d absolute, session-only cookie) - required for protected pages including /mfa-verify
     try {
-      await fetch('/api/auth/session', { method: 'POST' });
-    } catch {}
+      const sessionResponse = await fetch('/api/auth/session', { method: 'POST' });
+      if (!sessionResponse.ok) throw new Error('SESSION_CREATION_FAILED');
+    } catch {
+      setError('Sign-in could not be completed. Please try again.');
+      return;
+    }
     // MFA is part of the real login flow: if the user has an enrolled
     // authenticator, the session stays aal1 until the code is verified.
     const rawNext = new URLSearchParams(window.location.search).get('next');
-    const safeNext = rawNext && rawNext.startsWith('/') && !rawNext.startsWith('//') && !rawNext.includes('://') ? rawNext : null;
+    const safeNext = safeInternalPath(rawNext);
     try {
       const { data: aal } = await supabaseBrowser().auth.mfa.getAuthenticatorAssuranceLevel();
       if (aal?.nextLevel === 'aal2' && aal.currentLevel !== 'aal2') {

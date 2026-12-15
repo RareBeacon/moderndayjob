@@ -1,17 +1,13 @@
 'use server';
 
+import { safeInternalPath } from '@/lib/auth/safe-redirect';
+
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { env } from '@/lib/env';
 
-function safeNext(next?: string | null): string | null {
-  if (!next) return null;
-  const trimmed = next.trim();
-  if (!trimmed.startsWith('/') || trimmed.startsWith('//')) return null;
-  if (trimmed.includes('://')) return null;
-  return trimmed;
-}
+
 
 async function resolveActionOrigin(): Promise<string> {
   try {
@@ -43,7 +39,7 @@ export async function startOAuth(formData: FormData): Promise<void> {
   const provider = rawProvider === 'linkedin_oidc' || rawProvider === 'google' ? rawProvider : null;
   if (!provider) throw new Error('Invalid provider');
 
-  const next = typeof rawNext === 'string' ? safeNext(rawNext) : null;
+  const next = typeof rawNext === 'string' ? safeInternalPath(rawNext) : null;
   const base = await resolveActionOrigin();
   const qs = new URLSearchParams({ provider });
   if (next) qs.set('next', next);

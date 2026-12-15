@@ -67,6 +67,9 @@ export async function POST(req: Request) {
   }
 
   const elevated = await markAppSessionRecoveryVerified({ token: appToken, userId: user.id });
+  if (!elevated.ok) {
+    return Response.json({ error: 'SESSION_ELEVATION_FAILED', message: 'Your code was used, but sign-in could not be completed. Try another backup code or contact support.' }, { status: 503 });
+  }
   if (elevated.updatedSignedToken) {
     cookieStore.set(APP_SESSION_COOKIE, elevated.updatedSignedToken, appSessionCookieOptions());
   }

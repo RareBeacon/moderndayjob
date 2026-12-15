@@ -29,7 +29,7 @@ vi.mock('@supabase/ssr', () => ({
     },
   }),
 }));
-vi.mock('next/headers', () => ({ cookies: async () => ({ getAll: () => [] }) }));
+vi.mock('next/headers', () => ({ cookies: async () => ({ getAll: () => [], get: () => undefined }) }));
 vi.mock('@/lib/supabase', () => ({
   supabaseAdmin: { auth: { getUser: adminGetUser }, from },
 }));
@@ -150,5 +150,14 @@ describe('Bearer path (API clients)', () => {
   it('requests without the Request argument behave exactly as before', async () => {
     const user = await getUser();
     expect(user).toBeNull();
+  });
+});
+
+describe('mixed cookie and bearer requests', () => {
+  it('does not use an arbitrary bearer header to bypass the cookie app-session gate', async () => {
+    cookieGetUser.mockResolvedValue({ data: { user: USER } });
+    cookieAal.mockResolvedValue({ data: { currentLevel: 'aal1', nextLevel: 'aal1' } });
+    await expect(requireUser({ req: reqWith('not-a-valid-token') })).rejects.toThrow('SESSION_EXPIRED');
+    expect(adminGetUser).not.toHaveBeenCalled();
   });
 });

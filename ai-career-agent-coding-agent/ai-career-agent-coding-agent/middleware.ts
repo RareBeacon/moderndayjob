@@ -132,7 +132,7 @@ export async function middleware(request: NextRequest) {
     console.warn(`[middleware] bounce to login: protected=${pathname} user=${user.id.slice(0,8)} reason=${appSessionReason} hasAppCookie=${Boolean(request.cookies.get(APP_SESSION_COOKIE)?.value)}`);
     const redirect = request.nextUrl.clone();
     redirect.pathname = '/login';
-    redirect.searchParams.set('next', pathname);
+    redirect.searchParams.set('next', pathname + request.nextUrl.search);
     if (appSessionReason === 'IDLE_EXPIRED' || appSessionReason === 'ABSOLUTE_EXPIRED') {
       redirect.searchParams.set('expired', '1');
     }
@@ -142,7 +142,7 @@ export async function middleware(request: NextRequest) {
   if (isProtected(pathname) && !user) {
     const redirect = request.nextUrl.clone();
     redirect.pathname = '/login';
-    redirect.searchParams.set('next', pathname);
+    redirect.searchParams.set('next', pathname + request.nextUrl.search);
     return NextResponse.redirect(redirect);
   }
 

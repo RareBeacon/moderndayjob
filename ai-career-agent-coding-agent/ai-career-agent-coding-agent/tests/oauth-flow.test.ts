@@ -169,6 +169,17 @@ describe('OAuth starter + callback + middleware bypass', () => {
     expect(res.cookies.get(OAUTH_CTX_COOKIE)?.maxAge).toBe(0);
   });
 
+  it('does not redirect an authenticated OAuth callback to an external host', async () => {
+    exchangeCodeForSession.mockResolvedValue({ error: null });
+    getUser.mockResolvedValue({ data: { user: { id: 'test-user' } } });
+    resolveAuthDestination.mockResolvedValue({ requiresVerification: false, needsCompletion: false, providerVerified: false });
+    const url = new URL('https://jobiest.com/auth/callback');
+    url.searchParams.set('code', 'test-code');
+    url.searchParams.set('next', '/\\example.com');
+    const res = await callbackGet(new NextRequest(url));
+    expect(res.headers.get('location')).toBe('https://jobiest.com/dashboard');
+  });
+
   it('middleware never intercepts /auth/callback even when cookies exist', async () => {
     const req = new NextRequest('https://jobiest.com/auth/callback?code=abc');
     const res = await middleware(req);

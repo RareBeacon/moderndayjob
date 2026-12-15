@@ -1,4 +1,5 @@
 'use client';
+import { safeInternalPath } from '@/lib/auth/safe-redirect';
 
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -37,7 +38,7 @@ export default function MfaVerifyPage() {
 
   const finishRedirect = useCallback(() => {
     const next = new URLSearchParams(window.location.search).get('next');
-    router.replace(next && next.startsWith('/') && !next.startsWith('//') && !next.includes('://') ? next : '/dashboard');
+    router.replace(safeInternalPath(next) || '/dashboard');
     router.refresh();
   }, [router]);
 
