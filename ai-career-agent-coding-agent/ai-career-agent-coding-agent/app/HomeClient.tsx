@@ -74,7 +74,7 @@ function Logo() {
 }
 
 function FooterLogo() {
-  return <a href="#top" className="footer-logo-image" aria-label="Jobiest home"><img src="/assets/logos/jobiest-footer-logo.png" alt="Jobiest" /></a>;
+  return <a href="#top" className="footer-logo-image" aria-label="Jobiest home"><img src="/assets/logos/jobiest-footer-logo.webp" alt="Jobiest" /></a>;
 }
 
 function Button({ children, href = "#pricing", secondary = false }: { children: React.ReactNode; href?: string; secondary?: boolean }) {
