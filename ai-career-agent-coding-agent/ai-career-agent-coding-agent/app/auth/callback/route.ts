@@ -1,3 +1,4 @@
+import { safeInternalPath } from '@/lib/auth/safe-redirect';
 import { NextResponse, type NextRequest } from 'next/server';
 import { createServerClient, type CookieOptions } from '@supabase/ssr';
 import { createAppSession, appSessionCookieOptions, APP_SESSION_COOKIE } from '@/lib/session';
@@ -19,12 +20,7 @@ type OAuthCtx = {
   provider?: string;
 };
 
-function safeRedirectTarget(next: string | null | undefined): string | null {
-  if (!next) return null;
-  if (!next.startsWith('/') || next.startsWith('//')) return null;
-  if (next.includes('://')) return null;
-  return next;
-}
+
 
 function readOAuthCtx(request: NextRequest): OAuthCtx {
   const raw = request.cookies.get(OAUTH_CTX_COOKIE)?.value;
@@ -62,7 +58,7 @@ export async function GET(request: NextRequest) {
   const url = new URL(request.url);
   const code = url.searchParams.get('code');
   const ctx = readOAuthCtx(request);
-  const safeNext = safeRedirectTarget(url.searchParams.get('next') ?? ctx.next);
+  const safeNext = safeInternalPath(url.searchParams.get('next') ?? ctx.next);
   const errorBase = ctx.from === '/signup' ? '/signup' : '/login';
   const error = url.searchParams.get('error');
   const errorCode = url.searchParams.get('error_code');

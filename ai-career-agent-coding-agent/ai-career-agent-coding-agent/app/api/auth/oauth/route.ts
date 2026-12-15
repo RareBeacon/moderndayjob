@@ -1,3 +1,4 @@
+import { safeInternalPath } from '@/lib/auth/safe-redirect';
 import { NextResponse, type NextRequest } from 'next/server';
 import { createServerClient, type CookieOptions } from '@supabase/ssr';
 import { enforceRateLimit, requestIp } from '@/lib/rate-limit';
@@ -8,13 +9,7 @@ export const dynamic = 'force-dynamic';
 
 type CookieToSet = { name: string; value: string; options: CookieOptions };
 
-function safeNext(next?: string | null): string | null {
-  if (!next) return null;
-  const trimmed = next.trim();
-  if (!trimmed.startsWith('/') || trimmed.startsWith('//')) return null;
-  if (trimmed.includes('://')) return null;
-  return trimmed;
-}
+
 
 function safeFrom(from?: string | null): '/login' | '/signup' {
   return from === '/signup' ? '/signup' : '/login';
@@ -36,7 +31,7 @@ export async function GET(request: NextRequest) {
   const url = new URL(request.url);
   const rawProvider = url.searchParams.get('provider');
   const from = safeFrom(url.searchParams.get('from'));
-  const next = safeNext(url.searchParams.get('next'));
+  const next = safeInternalPath(url.searchParams.get('next'));
 
   const rl = await enforceRateLimit(`oauth:${requestIp(request as unknown as Request)}`, 20, '1 m');
   if (!rl.allowed) {

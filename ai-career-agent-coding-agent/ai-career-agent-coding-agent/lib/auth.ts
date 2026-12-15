@@ -14,6 +14,7 @@ import type { User } from '@supabase/supabase-js';
 export type AuthContext = {
   user: User | null;
   needsMfa: boolean;
+  authMethod?: 'cookie' | 'bearer';
 };
 
 async function serverClient() {
@@ -172,15 +173,18 @@ export async function getAuthContext(req?: Request): Promise<AuthContext> {
     try {
       const { data: aal } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
       const needsMfa = aal?.nextLevel === 'aal2' && aal?.currentLevel !== 'aal2';
-      return { user, needsMfa };
+      return { user, needsMfa, authMethod: 'cookie' };
     } catch {
       // Defense-in-depth only; page gating happens in middleware. Fail open
       // so a decode hiccup cannot lock every API behind a spurious MFA error.
-      return { user, needsMfa: false };
+      return { user, needsMfa: false, authMethod: 'cookie' };
     }
   }
   const token = req ? bearerToken(req.headers.get('authorization')) : null;
-  if (token) return bearerAuthContext(token);
+  if (token) {
+    const ctx = await bearerAuthContext(token);
+    return ctx.user ? { ...ctx, authMethod: 'bearer' } : ctx;
+  }
   return { user: null, needsMfa: false };
 }
 
@@ -197,10 +201,10 @@ export async function getAuthContext(req?: Request): Promise<AuthContext> {
  *  Accepts an optional Request so native clients (which send a Bearer token
  *  instead of cookies) authenticate through the same gate. */
 export async function requireUser(opts: { allowIncompleteMfa?: boolean; allowMissingAppSession?: boolean; req?: Request } = {}) {
-  const { user, needsMfa } = await getAuthContext(opts.req);
+  const { user, needsMfa, authMethod } = await getAuthContext(opts.req);
   if (!user) throw new Error('UNAUTHENTICATED');
   // Enforce app-managed session (30m idle / 7d absolute) and account status in parallel
-  const bearerPresent = Boolean(opts.req?.headers.get('authorization')?.startsWith('Bearer '));
+  const bearerPresent = authMethod === 'bearer';
   const [appCheck, profileStatus] = await Promise.all([
     validateBrowserAppSession(user.id, bearerPresent),
     (async () => {

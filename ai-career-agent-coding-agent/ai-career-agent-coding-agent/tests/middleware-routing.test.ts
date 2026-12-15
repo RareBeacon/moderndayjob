@@ -36,6 +36,6 @@ describe('homepage routing contract', () => {
   });
 
   it('unauthenticated protected-route redirect still carries the requested path', () => {
-    expect(middleware).toContain("redirect.searchParams.set('next', pathname)");
+    expect(middleware).toContain("redirect.searchParams.set('next', pathname + request.nextUrl.search)");
   });
 });

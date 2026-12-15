@@ -1,4 +1,5 @@
 'use client';
+import { safeInternalPath } from '@/lib/auth/safe-redirect';
 
 import { useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
@@ -69,7 +70,7 @@ export default function CompleteAccountPage() {
       if (res.ok && out.ok) {
         try { await fetch('/api/auth/session', { method: 'POST' }); } catch {}
         const rawNext = new URLSearchParams(window.location.search).get('next');
-        const safeNext = rawNext && rawNext.startsWith('/') && !rawNext.startsWith('//') && !rawNext.includes('://') ? rawNext : null;
+        const safeNext = safeInternalPath(rawNext);
         router.replace(safeNext || '/dashboard');
         router.refresh();
         return;

@@ -1,4 +1,5 @@
 'use client';
+import { safeInternalPath } from '@/lib/auth/safe-redirect';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
@@ -115,7 +116,7 @@ export default function VerifyEmailPage() {
         } else {
           try { await fetch('/api/auth/session', { method: 'POST' }); } catch {}
           const rawNext = new URLSearchParams(window.location.search).get('next');
-          const safeNext = rawNext && rawNext.startsWith('/') && !rawNext.startsWith('//') && !rawNext.includes('://') ? rawNext : null;
+          const safeNext = safeInternalPath(rawNext);
           if (out.needsAccountCompletion) {
             router.replace(safeNext ? `/complete-account?next=${encodeURIComponent(safeNext)}` : '/complete-account');
           } else {
