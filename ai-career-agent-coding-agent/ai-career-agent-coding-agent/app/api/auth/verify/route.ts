@@ -56,30 +56,26 @@ export async function POST(req: Request) {
   const user = await findUserByEmail(email);
 
   if (parsed.data.action === 'send') {
-    if (!user || user.email_confirmed_at) {
-      // Unknown or already active: identical response, no code is sent.
-      return NextResponse.json({ ok: true });
+    if (user && !user.email_confirmed_at) {
+      try {
+        const result = await issueEmailVerificationCode(
+          { id: user.id, email: user.email, fullName: null },
+          { kind: 'signup' },
+        );
+        if (!result.sent && !result.cooldown) {
+          void auditEvent({ action: 'EMAIL_VERIFY_SEND_FAILED', resource: 'auth', userId: user.id, outcome: 'error' });
+        }
+      } catch {
+        void auditEvent({ action: 'EMAIL_VERIFY_SEND_FAILED', resource: 'auth', userId: user.id, outcome: 'error' });
+      }
     }
-    const result = await issueEmailVerificationCode(
-      { id: user.id, email: user.email, fullName: null },
-      { kind: 'signup' },
-    );
-    if (result.cooldown) {
-      return NextResponse.json({ ok: true, message: 'A code was sent recently. Please wait a minute before requesting another.' });
-    }
-    if (!result.sent) {
-      return NextResponse.json({ ok: false, message: 'We could not send a code right now. Please try again shortly.' }, { status: 503 });
-    }
-    return NextResponse.json({ ok: true, message: 'A 6-digit code was accepted for delivery. Check your inbox; it expires in 10 minutes.' });
+    // Never distinguish unknown, already verified, pending, cooldown or delivery failure.
+    return NextResponse.json({ ok: true, message: 'If this account needs verification, a code may be sent. Check your inbox or try again later.' });
   }
 
-  // action === 'confirm'
-  if (!user) {
+  // Already-confirmed and unknown accounts must not be distinguishable.
+  if (!user || user.email_confirmed_at) {
     return NextResponse.json({ ok: false, message: 'That code did not work. Check the code or request a new one.' }, { status: 400 });
-  }
-  if (user.email_confirmed_at) {
-    // Idempotent: already active.
-    return NextResponse.json({ ok: true });
   }
 
   const outcome = await confirmEmailVerificationCode(
@@ -89,13 +85,7 @@ export async function POST(req: Request) {
   );
   if (outcome !== 'VERIFIED') {
     void auditEvent({ action: 'EMAIL_VERIFY_FAILED', resource: 'auth', userId: user.id, outcome: 'deny', meta: { outcome } });
-    const message =
-      outcome === 'EXPIRED'
-        ? 'That code has expired. Send a new one and try again.'
-        : outcome === 'TOO_MANY_ATTEMPTS'
-          ? 'Too many attempts. Send a new code and try again.'
-          : 'That code did not work. Check the code or request a new one.';
-    return NextResponse.json({ ok: false, message }, { status: 400 });
+    return NextResponse.json({ ok: false, message: 'That code did not work. Check the code or request a new one.' }, { status: 400 });
   }
 
   const { error: confirmError } = await supabaseAdmin.auth.admin.updateUserById(user.id, { email_confirm: true });
