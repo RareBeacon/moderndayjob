@@ -1,7 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { MarketingShell } from '@/components/marketing/marketing-shell';
-import { getOptionalUser } from '@/lib/auth';
 import { SITE_URL } from '@/lib/site';
 import { breadcrumbJsonLd, jsonLdTag } from '@/lib/seo';
 import styles from '../marketing.module.css';
@@ -65,9 +64,8 @@ const TOPICS: { title: string; items: { q: string; a: string }[] }[] = [
 ];
 
 export default async function HelpPage() {
-  const user = await getOptionalUser();
   return (
-    <MarketingShell activePath="/help" authenticated={!!user}>
+    <MarketingShell activePath="/help" autoAuth>
       <script type="application/ld+json" dangerouslySetInnerHTML={jsonLdTag(breadcrumbJsonLd([{ name: 'Home', path: '/' }, { name: 'Help', path: '/help' }]))} />
       <main className={styles.page} id="main">
         <header className={styles.pageHero} data-animate>

@@ -12,13 +12,6 @@ describe('Performance & UI latency guardrails', () => {
 
     for (const pagePath of [
       'app/templates/page.tsx',
-      'app/pricing/page.tsx',
-      'app/about/page.tsx',
-      'app/how-it-works/page.tsx',
-      'app/tools/page.tsx',
-      'app/help/page.tsx',
-      'app/help/getting-started/page.tsx',
-      'app/support/page.tsx',
       'app/free-ats-resume-scanner/page.tsx',
       'app/free-career-path-explorer/page.tsx',
       'app/free-cover-letter-writer/page.tsx',

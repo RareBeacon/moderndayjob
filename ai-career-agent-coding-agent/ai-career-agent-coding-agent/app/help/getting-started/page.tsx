@@ -1,7 +1,6 @@
 import Link from 'next/link';
 import type { Metadata } from 'next';
 import { MarketingShell } from '@/components/marketing/marketing-shell';
-import { getOptionalUser } from '@/lib/auth';
 import styles from '../../marketing.module.css';
 
 /**
@@ -113,9 +112,8 @@ const STEPS: Array<{
 ];
 
 export default async function GettingStartedPage() {
-  const user = await getOptionalUser();
   return (
-    <MarketingShell activePath="/help" authenticated={!!user}>
+    <MarketingShell activePath="/help" autoAuth>
       <main className={styles.page} id="main">
         <header className={styles.pageHero}>
           <div className={styles.container} style={{ maxWidth: 780 }}>

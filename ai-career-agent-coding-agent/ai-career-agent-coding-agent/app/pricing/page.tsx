@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { MarketingShell } from "@/components/marketing/marketing-shell";
-import { getOptionalUser } from "@/lib/auth";
 import { PLANS, PLAN_ORDER } from "@/lib/billing/pricing";
 import { SITE_URL } from "@/lib/site";
 import { marketingMetadata } from "@/components/marketing/metadata";
@@ -41,10 +40,9 @@ function pricingJsonLd() {
 }
 
 export default async function PricingPage() {
-  const user = await getOptionalUser();
 
   return (
-    <MarketingShell activePath="/pricing" authenticated={!!user}>
+    <MarketingShell activePath="/pricing" autoAuth>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(pricingJsonLd()) }} />
       <main className={styles.page}>
         <header className={styles.pageHero}>
