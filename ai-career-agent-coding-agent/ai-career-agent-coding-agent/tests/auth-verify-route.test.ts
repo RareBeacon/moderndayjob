@@ -69,29 +69,21 @@ describe('POST /api/auth/verify (send)', () => {
     );
   });
 
-  it('answers identically for unknown and already-verified accounts (anti-enumeration)', async () => {
+  it('responds identically for unknown, verified, pending, cooldown, and delivery failure', async () => {
     const unknown = await POST(req({ action: 'send', email: 'ghost@example.com' }));
     const verified = await POST(req({ action: 'send', email: 'verified@example.com' }));
-    expect(unknown.status).toBe(200);
-    expect(verified.status).toBe(200);
-    await expect(unknown.json()).resolves.toEqual({ ok: true });
-    await expect(verified.json()).resolves.toEqual({ ok: true });
-    expect(issueEmailVerificationCode).not.toHaveBeenCalled();
+    const pending = await POST(req({ action: 'send', email: 'ada@example.com' }));
+    issueEmailVerificationCode.mockResolvedValueOnce({ sent: false, cooldown: true });
+    const cooldown = await POST(req({ action: 'send', email: 'ada@example.com' }));
+    issueEmailVerificationCode.mockResolvedValueOnce({ sent: false, cooldown: false, error: 'REJECTED' });
+    const failure = await POST(req({ action: 'send', email: 'ada@example.com' }));
+    const responses = [unknown, verified, pending, cooldown, failure];
+    expect(responses.map((r) => r.status)).toEqual([200, 200, 200, 200, 200]);
+    const bodies = await Promise.all(responses.map((r) => r.json()));
+    for (const body of bodies) expect(body).toEqual(bodies[0]);
+    expect(bodies[0]).toMatchObject({ ok: true, message: expect.stringMatching(/may be sent/i) });
   });
 
-  it('surfaces provider rejection so the user can retry instead of claiming delivery', async () => {
-    issueEmailVerificationCode.mockResolvedValue({ sent: false, cooldown: false, error: 'REJECTED' });
-    const res = await POST(req({ action: 'send', email: 'ada@example.com' }));
-    expect(res.status).toBe(503);
-    expect(await res.json()).toMatchObject({ ok: false, message: expect.stringMatching(/could not send/i) });
-  });
-
-  it('reports cooldown without leaking account state', async () => {
-    issueEmailVerificationCode.mockResolvedValue({ sent: false, cooldown: true });
-    const res = await POST(req({ action: 'send', email: 'ada@example.com' }));
-    expect(res.status).toBe(200);
-    await expect(res.json()).resolves.toMatchObject({ ok: true, message: /recently/i });
-  });
 });
 
 describe('POST /api/auth/verify (confirm)', () => {
@@ -105,9 +97,10 @@ describe('POST /api/auth/verify (confirm)', () => {
     expect(sendWelcomeEmailOnce).toHaveBeenCalledWith('u1', 'ada@example.com');
   });
 
-  it('is idempotent for an already-confirmed account', async () => {
+  it('does not reveal an already-confirmed account', async () => {
     const res = await POST(req({ action: 'confirm', email: 'verified@example.com', code: '123456' }));
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ ok: false, message: 'That code did not work. Check the code or request a new one.' });
     expect(confirmEmailVerificationCode).not.toHaveBeenCalled();
     expect(sendWelcomeEmailOnce).not.toHaveBeenCalled();
   });
@@ -132,7 +125,7 @@ describe('POST /api/auth/verify (confirm)', () => {
     confirmEmailVerificationCode.mockResolvedValue('EXPIRED');
     const res = await POST(req({ action: 'confirm', email: 'ada@example.com', code: '123456' }));
     expect(res.status).toBe(400);
-    expect((await res.json()).message).toMatch(/expired/i);
+    expect((await res.json()).message).toMatch(/did not work/i);
     expect(updateUserById).not.toHaveBeenCalled();
   });
 
