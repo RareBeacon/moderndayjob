@@ -1,5 +1,4 @@
 import type { Metadata } from 'next';
-import { getOptionalUser } from '@/lib/auth';
 import { MarketingShell } from '@/components/marketing/marketing-shell';
 import { SupportForm } from '@/components/support/SupportForm';
 import { marketingMetadata } from '@/components/marketing/metadata';
@@ -28,9 +27,8 @@ const CATEGORIES = [
  * works logged-out too, because login trouble is a support category.
  */
 export default async function SupportPage() {
-  const user = await getOptionalUser();
   return (
-    <MarketingShell activePath="/support" authenticated={!!user}>
+    <MarketingShell activePath="/support" autoAuth>
       <main className={styles.page} id="main">
         <header className={styles.pageHero} data-animate>
           <div className={styles.container}>

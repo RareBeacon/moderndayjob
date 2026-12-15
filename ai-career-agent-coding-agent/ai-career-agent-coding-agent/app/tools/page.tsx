@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { Icon } from "@/components/icons/icons";
 import { MarketingShell } from "@/components/marketing/marketing-shell";
-import { getOptionalUser } from "@/lib/auth";
 import { SITE_URL } from "@/lib/site";
 import { marketingMetadata } from "@/components/marketing/metadata";
 import styles from "../marketing.module.css";
@@ -118,7 +117,6 @@ function groupId(title: string) {
 }
 
 export default async function ToolsPage() {
-  const user = await getOptionalUser();
 const toolItemList = {
   '@context': 'https://schema.org',
   '@type': 'ItemList',
@@ -137,7 +135,7 @@ const toolItemList = {
   ],
 };
   return (
-    <MarketingShell activePath="/tools" authenticated={!!user}>
+    <MarketingShell activePath="/tools" autoAuth>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(toolItemList) }} />
       <main className={styles.page}>
         <header className={styles.pageHero}>

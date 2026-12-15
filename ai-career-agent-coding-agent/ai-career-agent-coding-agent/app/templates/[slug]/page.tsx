@@ -2,7 +2,6 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { MarketingShell } from '@/components/marketing/marketing-shell';
-import { getOptionalUser } from '@/lib/auth';
 import { SITE_URL } from '@/lib/site';
 import { RESUME_TEMPLATES, templateColumns, type ResumeTemplate } from '@/lib/resume-studio/templates';
 
@@ -32,7 +31,6 @@ export default async function TemplateDetailPage({ params }: { params: Promise<{
   const { slug } = await params;
   const template = getTemplate(slug);
   if (!template) notFound();
-  const user = await getOptionalUser();
   const columns = templateColumns(template);
   const atsLabel = template.atsCompatibility === 'verified'
     ? 'ATS compatibility: verified for a single-column layout'
@@ -49,7 +47,7 @@ export default async function TemplateDetailPage({ params }: { params: Promise<{
     keywords: template.bestFor.join(', '),
   };
   return (
-    <MarketingShell authenticated={Boolean(user)}>
+    <MarketingShell autoAuth>
       <main className="mk-shell" style={{ maxWidth: 980, paddingTop: 48, paddingBottom: 72 }}>
         <nav aria-label="Breadcrumb"><Link href="/">Home</Link> / <Link href="/templates">Templates</Link> / <span>{template.name}</span></nav>
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c') }} />
